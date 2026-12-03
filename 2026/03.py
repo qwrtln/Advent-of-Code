@@ -1,41 +1,25 @@
-import collections
+# Benchmark 1: CPython 3.14.10
+#                    mean ±     σ    min …   max
+#  Wall Time [ms]  453.0 ±  17.5  432.2 … 486.2
+#  Memory [MiB]     12.1 ±   0.1   12.0 …  12.2
+#
+# Benchmark 2: pypy 3.12.15
+#                    mean ±     σ    min …   max
+#  Wall Time [ms]  139.8 ±  12.9  122.7 … 180.2
+#  Memory [MiB]     49.9 ±   0.1   49.8 …  50.1
+#
 import itertools
-import operator
 
 puzzle = [line for line in open("inputs/03.txt").read().strip().split("\n")]
 
 
-HEIGHT = len(puzzle)
-WIDTH = len(puzzle[0])
 TREES = set()
-COL_MAPPING = collections.defaultdict(set)
 
 for y, line in enumerate(puzzle):
     for x, point in enumerate(line):
         if puzzle[y][x] == "#":
             p = (y, x)
             TREES.add(p)
-            COL_MAPPING[x].add(p)
-
-
-def find_proper_square_points(p1, p2):
-    y_1, x_1 = p1
-    y_2, x_2 = p2
-    if x_1 != x_2 and y_1 != y_2:
-        assert False, "impossible"
-    if x_1 == x_2:
-        y_d = abs(y_2 - y_1)
-        yield (y_1, x_1 + y_d), (y_2, x_2 + y_d)
-        yield (y_1, x_1 - y_d), (y_2, x_2 - y_d)
-    else:
-        assert False, "impossible"
-
-
-def in_range(points):
-    for y, x in points:
-        if not (0 <= y < HEIGHT and 0 <= x < WIDTH):
-            return False
-    return True
 
 
 def in_trees(points):
@@ -50,53 +34,24 @@ def find_any_square_points(p1, p2):
     y_2, x_2 = p2
     y_d = y_2 - y_1
     x_d = x_2 - x_1
-    if (y_d > 0 and x_d > 0) or (y_d < 0 and x_d < 0):
-        y_d = abs(y_d)
-        x_d = abs(x_d)
-        yield (y_1 - x_d, x_1 + y_d), (y_2 - x_d, x_2 + y_d)
-        yield (y_1 + x_d, x_1 - y_d), (y_2 + x_d, x_2 - y_d)
-    else:
-        y_d = abs(y_d)
-        x_d = abs(x_d)
-        yield (y_1 + x_d, x_1 + y_d), (y_2 + x_d, x_2 + y_d)
-        yield (y_1 - x_d, x_1 - y_d), (y_2 - x_d, x_2 - y_d)
-
-
-def print_square(points):
-    for y in range(HEIGHT):
-        line = ""
-        for x in range(WIDTH):
-            if (y, x) in points:
-                line += "#"
-            else:
-                line += "."
-        print(line)
-
-
-def find_proper_squares(trees):
-    squares = set()
-    for t in trees:
-        y, x = t
-        col_neis = [n for n in COL_MAPPING[x] if n != t]
-        for n in col_neis:
-            for p1, p2 in find_proper_square_points(t, n):
-                if in_range((p1, p2)) and in_trees((p1, p2)):
-                    square = [t, n, p1, p2]
-                    square.sort(key=operator.itemgetter(0, 1))
-                    squares.add(tuple(square))
-    return len(squares)
+    return ((y_1 - x_d, x_1 + y_d), (y_2 - x_d, x_2 + y_d)), (
+        (y_1 + x_d, x_1 - y_d),
+        (y_2 + x_d, x_2 - y_d),
+    )
 
 
 def find_all_squares(trees):
-    squares = set()
-    for points in itertools.combinations(trees, r=2):
-        for neis in find_any_square_points(*points):
-            if in_range(neis) and in_trees(neis):
-                square = [*points, *neis]
-                square.sort(key=operator.itemgetter(0, 1))
-                squares.add(tuple(square))
-    return len(squares)
+    squares = 0
+    proper_squares = 0
+    for (y_1, x_1), (y_2, x_2) in itertools.combinations(trees, r=2):
+        for neis in find_any_square_points((y_1, x_1), (y_2, x_2)):
+            if in_trees(neis):
+                if x_1 == x_2 or y_1 == y_2:
+                    proper_squares += 1
+                squares += 1
+    return proper_squares // 4, squares // 4
 
 
-print(f"1: {find_proper_squares(TREES)}")
-print(f"2: {find_all_squares(TREES)}")
+part_1, part_2 = find_all_squares(TREES)
+print(f"1: {part_1}")
+print(f"2: {part_2}")

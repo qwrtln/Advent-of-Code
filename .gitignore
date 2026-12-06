@@ -7,3 +7,5 @@
 .12/
 .pypy/
 __pycache__/
+**/*.gv
+**/*.pdf

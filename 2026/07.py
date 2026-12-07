@@ -45,9 +45,9 @@ def parse_equations(puzzle):
             left = split[0]
             x, y = split[2].split(",")
             right = split[-1]
-            rx, ry = ensure_z3_variable(left)
-            lx, ly = ensure_z3_variable(right)
-            solver.add(rx == lx + int(x), ry == ly + int(y))
+            rx, ry = ensure_z3_variable(right)
+            lx, ly = ensure_z3_variable(left)
+            solver.add(lx == rx + int(x), ly == ry + int(y))
         elif "between" in l:
             split = l.split()
             p1 = split[-1]

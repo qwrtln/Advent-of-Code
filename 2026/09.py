@@ -1,4 +1,6 @@
 import itertools
+import math
+import queue
 
 puzzle = [line for line in open("inputs/09.txt").read().strip().split("\n")]
 
@@ -241,13 +243,70 @@ def find_holes(board):
     return holes
 
 
-def verify_hole_closed(board, hole):
+def cluster_holes(board, holes):
+    clusters = []
+    processed = set()
+    for y, x in holes.keys():
+        if (y, x) not in processed:
+            cluster = {(y, x): holes[(y, x)]}
+            q = queue.Queue()
+            q.put((y, x))
+            while q.qsize() > 0:
+                yq, xq = q.get()
+                for yn, xn in get_neighbors(yq, xq).values():
+                    if (yn, xn) not in processed and (yn, xn) in holes:
+                        cluster[(yn, xn)] = holes[(yn, xn)]
+                        q.put((yn, xn))
+                        processed.add((yn, xn))
+            clusters.append(cluster)
+    return clusters
+
+
+def verify_hole_closed(board, hole, debug=False):
     y, x = hole
-    openings = 0
-    for direction, (y, x) in get_neighbors(y, x).items():
-        if cell_state(board, y, x, direction) == "open":
-            openings += 1
-    return openings == 2
+    if debug:
+        print(f"Checking if {board[y][x]} fills {hole=}")
+        output = ""
+        for j in range(y - 1, y + 2):
+            for i in range(x - 1, x + 2):
+                output += board[j][i]
+            output += "\n"
+        output += "~~~"
+        print(output)
+
+    match board[y][x]:
+        case "┐":
+            return (
+                cell_state(board, y, x - 1, "L") == "open"
+                and cell_state(board, y + 1, x, "D") == "open"
+            )
+        case "└":
+            return (
+                cell_state(board, y - 1, x, "U") == "open"
+                and cell_state(board, y, x + 1, "R") == "open"
+            )
+        case "┌":
+            return (
+                cell_state(board, y + 1, x, "D") == "open"
+                and cell_state(board, y, x + 1, "R") == "open"
+            )
+        case "┘":
+            return (
+                cell_state(board, y - 1, x, "U") == "open"
+                and cell_state(board, y, x - 1, "L") == "open"
+            )
+        case "─":
+            return (
+                cell_state(board, y, x + 1, "R") == "open"
+                and cell_state(board, y, x - 1, "L") == "open"
+            )
+        case "│":
+            return (
+                cell_state(board, y + 1, x, "D") == "open"
+                and cell_state(board, y - 1, x, "U") == "open"
+            )
+        case default:
+            raise RuntimeError(f"wtf: {board[y][x]}")
 
 
 fixed_board = fix_board(puzzle)
@@ -258,12 +317,199 @@ for l in fixed_board:
 print(f"1: {calculate_cost(fixed_board)}")
 
 holes = find_holes(fixed_board)
+clusters = cluster_holes(fixed_board, holes)
+
+from pprint import pprint
+
+pprint(clusters)
+
+
+def fill_works(board, holes, debug=False):
+    for hole in holes:
+        if not verify_hole_closed(board, hole, debug):
+            return False
+    return True
+
+
+def next_point(board, y, x, direction):
+    match board[y][x]:
+        case "┐":
+            if direction == "U":
+                return (y, x - 1), "L"
+            elif direction == "R":
+                return (y + 1, x), "D"
+            raise RuntimeError(f"Can't reach: {board[y][x]} from {direction}")
+        case "└":
+            if direction == "D":
+                return (y, x + 1), "R"
+            elif direction == "L":
+                return (y - 1, x), "U"
+            raise RuntimeError(f"Can't reach: {board[y][x]} from {direction}")
+        case "┌":
+            if direction == "U":
+                return (y, x + 1), "R"
+            elif direction == "L":
+                return (y + 1, x), "D"
+            raise RuntimeError(f"Can't reach: {board[y][x]} from {direction}")
+        case "┘":
+            if direction == "D":
+                return (y, x - 1), "L"
+            elif direction == "R":
+                return (y - 1, x), "U"
+            raise RuntimeError(f"Can't reach: {board[y][x]} from {direction}")
+        case "─":
+            if direction == "L":
+                return (y, x - 1), "L"
+            elif direction == "R":
+                return (y, x + 1), "R"
+            raise RuntimeError(f"Can't reach: {board[y][x]} from {direction}")
+        case "│":
+            if direction == "U":
+                return (y - 1, x), "U"
+            elif direction == "D":
+                return (y + 1, x), "D"
+            raise RuntimeError(f"Can't reach: {board[y][x]} from {direction}")
+        case default:
+            raise RuntimeError(f"wtf: {board[y][x]}")
+
+
+def verify_no_loops(board, holes, debug=False):
+    """▿┐└┌┘─│"""
+    processed = set()
+    for y, x in holes:
+        if (y, x) not in processed:
+            current_wire = []
+            direction = (
+                "D" if board[y][x] in "└┘│" else "U" if board[y][x] in "┐┌" else "L"
+            )
+            point, direction = next_point(board, y, x, direction)
+            if debug:
+                print(f"Checking {point=}")
+                print(f"{current_wire=}")
+            while point not in current_wire:
+                y, x = point
+                if board[y][x] == "▿":
+                    processed.update(current_wire)
+                    break
+                current_wire.append(point)
+                try:
+                    point, direction = next_point(board, y, x, direction)
+                    if debug:
+                        print(f"Checking {point=}")
+                        print(f"{current_wire=}")
+                except RuntimeError:
+                    print(f"Runtime error for {point} from {direction}")
+                    print(current_wire)
+                    output = ""
+                    for j in range(y - 1, y + 2):
+                        for i in range(x - 1, x + 2):
+                            output += board[j][i]
+                        output += "\n"
+                    output += "~~~"
+                    print(output)
+                    if debug:
+                        print("Hit a broken wire")
+                    return False
+            if point in current_wire:
+                print("Found a loop")
+                return False
+    if debug:
+        print("No loops, all good!")
+    return True
+
+
+# candidates = [
+#     ("│", "│", "│", "└", "┘", "─", "─", "─", "─"),
+#     ("│", "│", "│", "└", "┘", "─", "└", "─", "─"),
+#     ("│", "│", "│", "└", "│", "┐", "┌", "┘", "└"),
+# ]
+
+candidates = [
+    (
+        "┐",
+        "└",
+        "┘",
+        "┐",
+        "┌",
+        "┐",
+        "└",
+        "└",
+        "┘",
+        "┘",
+        "┌",
+        "┐",
+        "┘",
+        "│",
+        "│",
+        "│",
+        "│",
+    ),
+    (
+        "┐",
+        "│",
+        "┘",
+        "┌",
+        "└",
+        "┐",
+        "┘",
+        "┌",
+        "┘",
+        "│",
+        "│",
+        "┘",
+        "└",
+        "┐",
+        "┐",
+        "└",
+        "│",
+    ),
+    (
+        "┐",
+        "│",
+        "┘",
+        "┌",
+        "└",
+        "─",
+        "┘",
+        "─",
+        "─",
+        "│",
+        "┐",
+        "┘",
+        "└",
+        "┐",
+        "┐",
+        "└",
+        "│",
+    ),
+]
 
 possibilities = 1
-for h, fills in holes.items():
-    possibilities *= len(fills)
+filled_holes = {}
+for c in clusters:
+    for fill_option in itertools.product(*c.values()):
+        debug = False
+        temp_board = fixed_board.copy()
+        for hole, fill in zip(c.keys(), fill_option):
+            y, x = hole
+            line = temp_board[y]
+            temp_board[y] = line[:x] + fill + line[x + 1 :]
+        # if fill_option in candidates:
+        #     debug = True
+        # print("Extra carefully checking")
+        # print(list(c.keys()))
+        if fill_works(temp_board, list(c.keys()), debug):
+            # print(f"{fill_option=} works!")
+            # if fill_option in candidates:
+            if verify_no_loops(temp_board, c.keys(), debug):
+                # print("And it has no holes")
+                print(f"{fill_option=} works")
+                # for l in temp_board:
+                #     print(l)
+                # print(f"{fill_option=} works")
+                # input("See?")
+        # else:
+        #     print(f"{fill_option=} is no good")
+        # possibilities += math.prod([len(f) for f in fills])
 
-print(f"Possibilities to check for part 2: {possibilities}")
-
-# for p in itertools.product(*list(holes.values())):
-#     pass
+# print(f"Possibilities to check for part 2: {possibilities}")
